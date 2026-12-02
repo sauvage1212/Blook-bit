@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blookbit</title>
+    <style>
+        .title-bar {
+            position: absolute;
+            top: 15%;
+            width: 90%;
+            height: 4px;
+            background-color: black;
+            left: 5%;
+        }
+
+        .person-card {
+            position: absolute;
+            padding: 2%;
+            width: 9%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            border: 4px solid black;
+            corner-shape: squircle;
+            border-radius: 42px;
+            /* background-color: blue; */
+        }
+
+        #start-button {
+            position: absolute;
+            top: 2%;
+            right: 2%;
+        }
+
+        .option {
+            position: absolute;
+            display: flex;
+            width: 46%;
+            height: 36%;
+            border: 4px solid black;
+            corner-shape: squircle;
+            border-radius: 42px;
+            justify-content: center;
+            align-items: center;
+            font-size: 4.2rem;
+        }
+
+        #option1 {
+            top: 22%;
+            left: 2%;
+        }
+
+        #option2 {
+            top: 22%;
+            right: 2%;
+        }
+
+        #option3 {
+            bottom: 2%;
+            left: 2%;
+        }
+
+        #option4 {
+            bottom: 2%;
+            right: 2%;
+        }
+
+        .score-card {
+            position: absolute;
+            padding-top: 2%;
+            width: 84%;
+            left: 8%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            border: 4px solid black;
+            corner-shape: squircle;
+            border-radius: 42px;
+            /* background-color: blue; */
+        }
+
+        .score-name {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            left: 8%;
+            font-size: 1.2rem;
+        }
+
+        .score-value {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            right: 8%;
+            font-size: 1.2rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="lobby-page" style="display: block;">
+        <div class="title-bar"></div>
+        <button id="start-button" onclick="run_question();">start</button>
+        <!-- <div class="person-card">Dave</div> -->
+        <center>
+            <h1 style="position: relative; top: 10px;">Sam and Rory's Bookbit</h1>
+        </center>
+    </div>
+    <div id="question-page" style="z-index: 84; display: none;">
+        <div class="title-bar"></div>
+        <div id="option1" class="option">What</div>
+        <div id="option2" class="option">Watt</div>
+        <div id="option3" class="option">Wat</div>
+        <div id="option4" class="option">Whatt</div>
+        <!-- <button id="start-button" onclick="alert('Bucko!');">start</button> -->
+        <!-- <div class="person-card">Dave</div> -->
+        <center>
+            <h1 id="question-text" style="position: relative; top: 10px;">Watt is the unit of power?</h1>
+        </center>
+    </div>
+    <div id="leaderboard-page" style="display: none;">
+        <div class="title-bar"></div>
+        <!-- <button id="start-button" onclick="showQuestion('How old is Sam?', ['1', '10', '14', '84']);">start</button> -->
+        <!-- <div class="score-card" style="top: 20%;"><span class="score-name">Dave</span><span -->
+                <!-- class="score-value">84</span></div> -->
+        <center>
+            <h1 style="position: relative; top: 10px;">Thank you for playing, the scores are:</h1>
+        </center>
+    </div>
+    <script>
+        let questions = [
+            ["What does CPU stand for?", ["Central Processing Unit", "Computer Personal Unit", "Central Program Utility", "Core Processing Utility"], 0],
+            ["Which language is primarily used for styling websites?", ["HTML", "Python", "CSS", "Java"], 2],
+            ["What does HTML stand for?", ["HyperText Markup Language", "HighText Machine Language", "Hyper Transfer Main Link", "Home Tool Markup Language"], 0],
+            ["Which of these is a JavaScript data type?", ["Integer", "Boolean", "Character", "Decimal"], 1],
+            ["What does RAM stand for?", ["Read Access Memory", "Random Access Memory", "Rapid Action Module", "Run Access Module"], 1],
+            ["Which number system do computers fundamentally use?", ["Decimal", "Octal", "Binary", "Hexadecimal"], 2],
+            ["What does URL stand for?", ["Universal Reference Link", "Uniform Resource Locator", "Unified Routing Language", "User Resource Location"], 1],
+            ["Which company developed Windows?", ["Apple", "Google", "IBM", "Microsoft"], 3],
+            ["What is the result of 10 % 3 in JavaScript?", ["1", "3", "0", "3.33"], 0],
+            ["Which protocol is commonly used to securely browse websites?", ["FTP", "HTTP", "HTTPS", "SMTP"], 2]
+        ];
+        let people = [];
+        let scores = {};
+
+        let left = 5;
+        let tp = 20;
+        let port;
+        let question_index = 0;
+        let question_running = false;
+
+        document.addEventListener("click", set_up_microbit);
+
+        async function set_up_microbit() {
+            document.removeEventListener("click", set_up_microbit);
+            port = await navigator.serial.requestPort();
+            await port.open({
+                baudRate: 115200
+            });
+            const reader = port.readable.getReader();
+            recieve(reader);
+        }
+
+        async function recieve(reader) {
+            let str_buffer = "";
+            const decoder = new TextDecoder();
+
+            while (true) {
+                const { value, done } = await reader.read();
+
+                if (done) break;
+
+                str_buffer += decoder.decode(value, { stream: true });
+
+                let end;
+
+                while ((end = str_buffer.indexOf("/e")) !== -1) {
+                    const message = str_buffer.slice(0, end);
+                    handle_message(message)
+
+                    str_buffer = str_buffer.slice(end + 2);
+                }
+            }
+        }
+
+        async function send(message) {
+            const writer = port.writable.getWriter();
+
+            const encoder = new TextEncoder();
+
+            await writer.write(
+                encoder.encode(message)
+            );
+
+            writer.releaseLock();
+        }
+
+        async function handle_message(message) {
+            message = message.trim()
+            if (document.getElementById("lobby-page").style.display == "block") {
+                if (!(people.includes(message))) {
+                    // console.log("Adding " + message + " to: " + String(people))
+                    addPerson(message);
+                    people.push(message);
+                    scores[message] = 0;
+                };
+            }else if (document.getElementById("question-page").style.display == "block") {
+                if (question_running) {
+                    name = message.slice(1);
+                    answer = message.charAt(0);
+                    // console.log(message);
+                    if (people.includes(name)) {
+                        // console.log(answer, questions[question_index][2] + 1);
+                        if (answer == questions[question_index][2] + 1) {
+                            scores[name] += 1;
+                        };
+                        // console.log(scores[name]);
+                    };
+                };
+            };
+        };
+
+        function run_question() {
+            let question = questions[question_index];
+            // console.log(question);
+            showQuestion(question[0], question[1])
+            send("question")
+            question_running = true;
+            setTimeout(() => {
+                revealAnswer(questions[question_index][2] + 1);
+                question_running = false;
+                setTimeout(() => {
+                    if (questions[question_index + 1]) {
+                        question_index++;
+                        run_question();
+                    }else {
+                        let sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+
+                        let names = sorted.map(entry => entry[0]);
+                        let points = sorted.map(entry => entry[1]);
+                        showLeaderboard(names, points)
+                    };
+                }, 3000)
+            }, 12000);
+        };
+
+        function addPerson(name) {
+            const person_card = document.createElement("div");
+            person_card.textContent = name;
+            person_card.classList = "person-card";
+            person_card.style.top = tp + "%";
+            person_card.style.left = left + "%";
+            left += 15;
+            if (left == 95) {
+                left = 5;
+                tp += 20;
+            };
+            document.getElementById("lobby-page").appendChild(person_card);
+        };
+        function showQuestion(question, answers) {
+            document.getElementById("option1").style.backgroundColor = "white";
+            document.getElementById("option2").style.backgroundColor = "white";
+            document.getElementById("option3").style.backgroundColor = "white";
+            document.getElementById("option4").style.backgroundColor = "white";
+            document.getElementById("lobby-page").style.display = "none";
+            document.getElementById("question-text").textContent = question;
+            document.getElementById("option1").textContent = "A) " + answers[0];
+            document.getElementById("option2").textContent = "B) " + answers[1];
+            document.getElementById("option3").textContent = "C) " + answers[2];
+            document.getElementById("option4").textContent = "D) " + answers[3];
+            document.getElementById("question-page").style.display = "block";
+        };
+        function revealAnswer(answer) {
+            document.getElementById("option1").style.backgroundColor = "red";
+            document.getElementById("option2").style.backgroundColor = "red";
+            document.getElementById("option3").style.backgroundColor = "red";
+            document.getElementById("option4").style.backgroundColor = "red";
+            if (answer == 1) {
+                document.getElementById("option1").style.backgroundColor = "green";
+            } else if (answer == 2) {
+                document.getElementById("option2").style.backgroundColor = "green";
+            } else if (answer == 3) {
+                document.getElementById("option3").style.backgroundColor = "green";
+            } else if (answer == 4) {
+                document.getElementById("option4").style.backgroundColor = "green";
+            }
+        };
+        function showLeaderboard(names, scores) {
+            document.getElementById("question-page").style.display = "none";
+            document.getElementById("lobby-page").style.display = "none";
+            for (let i = 0; i < names.length; i++) {
+                const name = names[i];
+                const score_card = document.createElement("div");
+                score_card.classList = "score-card";
+                score_card.style.top = (i * 6 + 22) + "%";
+                const score_name = document.createElement("span");
+                score_name.textContent = name;
+                score_name.classList = "score-name";
+                const score_value = document.createElement("span");
+                score_value.textContent = scores[i];
+                score_value.classList = "score-value";
+                score_card.appendChild(score_name);
+                score_card.appendChild(score_value);
+                document.getElementById("leaderboard-page").appendChild(score_card);
+            }
+            document.getElementById("leaderboard-page").style.display = "block";
+        }
+    </script>
+</body>
+
+</html>
